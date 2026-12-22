@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="project_name">GitHub 搜索默认仓库</string>
+    <!-- 项目地址（同时写入清单、说明页与运行日志） -->
+    <string name="project_url" translatable="false">https://github.com/a642079866/github-search-repos-lsposed</string>
+    <string name="xposed_description">GitHub 搜索默认仓库 / GitHub Search: Repositories First — GitHub 安卓客户端主页搜索框输入后按回车开始搜索，默认搜仓库而不是搜代码。项目地址 https://github.com/a642079866/github-search-repos-lsposed</string>
+</resources>

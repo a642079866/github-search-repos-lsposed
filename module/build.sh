@@ -14,14 +14,22 @@ KEYTOOL="$JAVA_HOME/bin/keytool"
 [ -x "$JAVAC" ] || JAVAC="javac"
 [ -x "$KEYTOOL" ] || KEYTOOL="keytool"
 
-VERSION_CODE=1
-VERSION_NAME="1.0.0"
+# 编译前自检：源码里的项目地址、清单/资源里的项目地址、本脚本里的项目地址必须一致
+URL_CONST="https://github.com/a642079866/github-search-repos-lsposed"
+grep -q "$URL_CONST" "$ROOT/src/com/wb/ghsearch/HookEntry.java" || { echo "HookEntry.PROJECT_URL 与预期地址不一致"; exit 1; }
+grep -q "$URL_CONST" "$ROOT/res/values/strings.xml" || { echo "strings.xml project_url 与预期地址不一致"; exit 1; }
+
+VERSION_CODE=2
+VERSION_NAME="1.0.1"
+PROJECT_URL="https://github.com/a642079866/github-search-repos-lsposed"
 APK_NAME="GitHubSearchRepos-v${VERSION_NAME}.apk"
 
 OUT="$ROOT/build"
 rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/res" "$WORK/release"
 
+echo "==> project: $PROJECT_URL"
+echo "==> building v${VERSION_NAME} (versionCode ${VERSION_CODE})"
 echo "==> 1/6 javac"
 find "$ROOT/src" -name '*.java' | sed 's/.*/"&"/' > "$OUT/sources.txt"
 "$JAVAC" -source 8 -target 8 -nowarn -encoding UTF-8 \

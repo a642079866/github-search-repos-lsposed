@@ -5,7 +5,7 @@
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
     <application
-        android:label="GitHub 搜索默认仓库"
+        android:label="@string/project_name"
         android:hasCode="true">
 
         <meta-data
@@ -13,18 +13,22 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="GitHub 客户端主页搜索：回车后默认搜索仓库而不是代码（去掉代码建议、结果以仓库开头）" />
+            android:value="@string/xposed_description" />
         <meta-data
             android:name="xposedminversion"
             android:value="93" />
         <meta-data
             android:name="xposedscope"
             android:resource="@array/xposed_scope" />
+        <meta-data
+            android:name="ghsearch_project_url"
+            android:value="@string/project_url" />
 
         <activity
             android:name=".InfoActivity"
             android:exported="true"
-            android:label="GitHub 搜索默认仓库">
+            android:label="@string/project_name"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

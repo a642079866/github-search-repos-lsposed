@@ -37,6 +37,11 @@ public class HookEntry implements IXposedHookLoadPackage {
     private static final String TAG = "[GhSearchRepos] ";
     private static final String PKG = "com.github.android";
 
+    /** 项目地址（与 res/values/strings.xml 中的 project_url 保持一致） */
+    public static final String PROJECT_URL =
+            "https://github.com/a642079866/github-search-repos-lsposed";
+    public static final String VERSION = "1.0.1";
+
     /** 全局搜索用例 pui 的三个实现（分别对应文档里三套不同能力/端点的实现） */
     private static final String[] PUI_IMPLS = {
             "f13",
@@ -56,7 +61,7 @@ public class HookEntry implements IXposedHookLoadPackage {
             return;
         }
         ClassLoader cl = lpparam.classLoader;
-        log("loaded: process=" + lpparam.processName);
+        log("loaded: process=" + lpparam.processName + " module=v" + VERSION + " " + PROJECT_URL);
 
         hookSkipCodeSearch(cl);
         hookSuggestionFilter(cl);
