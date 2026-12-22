@@ -1,0 +1,109 @@
+# GitHub 搜索默认仓库（LSPosed 模块）
+
+作用于 GitHub 官方 Android 客户端（`com.github.android`）的 LSPosed/Xposed 模块：
+
+> 主页搜索框输入关键词按回车开始搜索时，默认搜**仓库**，而不是搜**代码**。
+
+- 适配版本：**GitHub 1.287.0（versionCode 958）**，Android 16 / API 36 实测（一加 13，LSPosed 2.1.1，API 102）
+- 模块包名：`com.wb.ghsearch`
+- 产物：`release/GitHubSearchRepos-v1.0.0.apk`
+
+## 效果
+
+| 位置 | 修改前 | 修改后 |
+| --- | --- | --- |
+| 输入联想 | 第一行是「具有 "react" 的代码」，其余是仓库/议题/PR/人员/组织/跳转 | 不再出现「代码」行，第一行直接是「包含 "react" 的仓库」 |
+| 回车后的结果列表 | 第一段是「代码」（带高亮的代码片段），往下才是「仓库」「议题」… | 没有「代码」段，第一段直接是「仓库」，然后是「议题」等 |
+
+实测截图见 `docs/images/`：
+
+- `01-before-suggestions-code-first.png` / `02-before-results-code-first.png`：原版行为，联想首行和结果首段都是「代码」
+- `03-after-suggestions-repos-first.png` / `04-after-results-repos-first.png`：启用模块后，联想首行是「仓库」，结果首段是「仓库」（react / typescript-cheatsheets / duxianwei520…），无任何代码段
+
+## 逆向分析结论（1.287.0）
+
+> 说明：客户端被 R8 混淆，大量类位于**默认包**。jadx 反编译时把默认包显示为 `defpackage`，所以源码里看到 `defpackage.xui`，实际 DEX 类名是 `xui`（模块里必须写 `xui`，写 `defpackage.xui` 会 `ClassNotFoundException`）。
+
+主页搜索入口是 `com.github.android.home.search.GlobalSearchFragment` + 它的 ViewModel `xui`（构造时注入 `sui` 搜索用例）：
+
+1. **输入联想**（`xui#s(continuation)`，每次输入字符触发）
+   - 查询非空时：若账号 `capabilities` 含 `CodeSearch`（`yn6.J`，服务端能力 `code_search`），先 `add(new w6z(query))`（文案 `search_filter_code_with_query` = `Code with "%s"`），再依次加 `c7z`（仓库）、`x6z`（议题）、`b7z`（PR）、`a7z`（人员）、`z6z`（组织），最后可能加 `y6z`（跳转）。
+   - `w6z` 点击 → `GlobalSearchFragment.I3()` → `GlobalCodeSearchResultsRoute`（代码搜索页）
+   - `c7z` 点击 → `GlobalSearchFragment.M3()` → `SearchResultsRoute(SearchViewModelType.REPOSITORY)`（仓库结果页）
+2. **回车提交**（`SearchView.OnQueryTextListener.onQueryTextSubmit` → `qpi` case 1）
+   - 保存最近搜索（`tui` case 2），`ujo.j(gby.b(null))` 置加载态，然后 `tui` case 3 调 `pui.b(query, !hasCodeSearchCapability)`。
+   - 三个 `pui` 实现 `f13` / `s03` / `y03` 的 `b(String, boolean)` 分别构造 GraphQL 请求 `fsi` / `dsi` / `esi`，第二个参数就是 **`skipCodeSearch`**（查询里 `code: codeSearch(...) @skip(if: $skipCodeSearch)`）。
+   - 响应 `lpi` 回到 `lme` case 12 组装结果列表，顺序是：**代码**（`lpi.k()` 非空才加）→ 仓库 → 议题 → PR → 人员 → 组织。所以原版回车后「代码」永远排第一段。
+3. 仓库内文件页的代码搜索走的是另一条链路（`pui.a(String, String)`），本模块**不碰**，仓库内代码搜索保持原样。
+
+## 模块做了什么（3 类 5 个 hook）
+
+全部在 `module/src/com/wb/ghsearch/HookEntry.java`：
+
+| # | Hook 点 | 做法 | 作用 |
+| --- | --- | --- | --- |
+| 1 | `f13#b(String, boolean)`、`s03#b(String, boolean)`、`y03#b(String, boolean)` | before hook 把第二个参数强制改成 `true` | 全局搜索请求 `skipCodeSearch=true`，服务端不再返回代码结果 → 结果列表没有「代码」段，仓库成为第一段 |
+| 2 | `xui#s(g1a)`（返回 `ArrayList`） | after hook 把列表里的 `w6z` 实例移除（协程挂起时结果是 `COROUTINE_SUSPENDED`，不是 `List`，直接跳过，恢复后那次返回再过滤） | 联想列表去掉「Code with "…"」，第一条变成「Repositories with "…"」 |
+| 3 | `GlobalSearchFragment#I3()` | 整方法替换为调用 `M3()` | 兜底：主页搜索里任何仍走到「代码搜索入口」的路径都改为打开仓库搜索结果页 |
+
+每个 hook 都单独 try/catch 并打日志（`[GhSearchRepos]` 前缀，`XposedBridge.log`），单个类改名不会影响其余 hook。
+
+## 构建
+
+不依赖 Gradle/网络，脚本直接 `javac + d8 + aapt2 + zipalign + apksigner`（与上一块模块同一套工具链）：
+
+```bash
+cd module && ./build.sh
+# 输出 ../release/GitHubSearchRepos-v1.0.0.apk
+```
+
+依赖：`libs/xposed-api-82.jar`（API 82 桩）、`$HOME/Android` 下 build-tools 35.0.0 / platform android-35、JDK 21 的 javac/keytool。首次构建会在 `libs/` 生成调试签名 keystore `ghsearch-debug.keystore`（口令 `androidandroid`）。
+
+## 安装与启用（已在真机验证）
+
+```bash
+adb install -r release/GitHubSearchRepos-v1.0.0.apk
+```
+
+1. 打开 LSPosed 管理器 → 模块 → 找到「GitHub 搜索默认仓库」→ 打开「启用模块」开关；
+   作用域已通过清单里的 `xposedscope` 预设为「GitHub (`com.github.android`)」，确认勾选即可。
+2. 强行停止 GitHub 后重新打开：
+
+```bash
+adb shell am force-stop com.github.android
+adb shell monkey -p com.github.android -c android.intent.category.LAUNCHER 1
+```
+
+3. 主页右上角搜索框输入关键词并回车验证。
+
+日志确认（`adb logcat | grep GhSearchRepos`）：
+
+```
+[GhSearchRepos] loaded: process=com.github.android
+[GhSearchRepos] hooked f13#b(String, boolean) -> skipCodeSearch = true
+[GhSearchRepos] hooked s03#b(String, boolean) -> skipCodeSearch = true
+[GhSearchRepos] hooked y03#b(String, boolean) -> skipCodeSearch = true
+[GhSearchRepos] hooked xui#s(continuation) -> drop Code suggestion
+[GhSearchRepos] hooked GlobalSearchFragment#I3 -> M3
+[GhSearchRepos] removed Code suggestion from global search suggestions   ← 输入时每次联想过滤都会打印
+```
+
+## 客户端升级后的维护提示
+
+GitHub 客户端每次发版都可能重新分配混淆名。升级后若模块失效，按下面顺序在新 APK 里重新定位，通常只需改 `HookEntry.java` 顶部的 5 个类名/方法名：
+
+1. `strings.xml` 搜 `search_filter_code_with_query`（`Code with "%s"`）→ 引用它的类 = 新的 `w6z`；搜 `search_filter_repos_with_query` → 新 `c7z`。
+2. 新 `w6z` 所在 ViewModel（构造参数含 `sui`/`mf0`/`zgi`/`lta`，有 `s(continuation)` 方法）→ 新 `xui`；其 `s()` 里对账号 `capabilities` 判 `CodeSearch` 后 `add(new w6z(...))`。
+3. 搜 GraphQL 字符串 `skipCodeSearch`（`query GlobalSearch(...)`）→ 请求类 `fsi/dsi/esi` → 找到调用它们构造方法的 `pui` 实现（`b(String, boolean)` 三个）。
+4. `GlobalSearchFragment`（包名 `com.github.android.home.search` 未混淆）中：进代码搜索页 `GlobalCodeSearchResultsRoute` 的方法 = 新 `I3`；进仓库结果页 `SearchResultsRoute(REPOSITORY)` 的方法 = 新 `M3`。
+
+## 目录
+
+```
+GitHubSearchRepos/
+├── module/                 # 模块源码、清单、资源、build.sh
+├── libs/                   # xposed-api-82.jar、调试签名
+├── release/                # 构建产物 APK
+├── docs/images/            # 实测前后对比截图
+└── README.md
+```
